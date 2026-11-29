@@ -288,4 +288,13 @@ my ($conflict_css, $conflict_error) = sass_compile(
 );
 like($conflict_error, qr/Two forwarded modules both define a mixin named emit/, 'nested forward conflicts are not silently ignored');
 
+fixture('star-dep', '$token: 1;');
+fixture('star-assign', '@use "star-dep" as *; $token: 2;');
+fixture('star-forward', '@forward "star-dep"; @forward "star-assign";');
+css_is('@use "star-forward"; x { value: star-forward.$token; }', <<'CSS', 'star-import assignment does not create a conflicting forwarded member', include_paths => [$dir]);
+x {
+  value: 2;
+}
+CSS
+
 done_testing();
