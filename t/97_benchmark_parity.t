@@ -156,4 +156,136 @@ x {
 /* imported comment */
 CSS
 
+sub fixture {
+	my ($name, $contents) = @_;
+	open my $fh, '>', "$dir/_$name.scss" or die "open $name: $!";
+	print {$fh} $contents or die "write $name: $!";
+	close $fh or die "close $name: $!";
+}
+
+fixture('global', <<'SCSS');
+@use "sass:list";
+$items: () !default;
+@mixin add($name) {
+  @if not list.index($items, $name) {
+    $items: list.append($items, $name) !global;
+  }
+}
+@mixin create() { $created: module !global; }
+@include add(a);
+SCSS
+
+css_is(<<'SCSS', <<'CSS', 'global assignment reads and updates its own module', include_paths => [$dir]);
+$items: root;
+@use "sass:list";
+@use "global";
+@include global.add(b);
+@include global.create();
+a { module: list.length(global.$items); root: $items; created: global.$created; }
+SCSS
+a {
+  module: 2;
+  root: root;
+  created: module;
+}
+CSS
+
+fixture('target', <<'SCSS');
+$hidden: original !default;
+$visible: original !default;
+.configured { hidden: $hidden; visible: $visible; }
+SCSS
+fixture('hide-config', '@forward "target" hide $hidden with ($hidden: configured);');
+fixture('show-config', '@forward "target" show $visible with ($hidden: configured);');
+fixture('guarded-config', '@forward "target" with ($visible: fallback !default);');
+fixture('null-config', '@forward "target" hide $hidden with ($hidden: null);');
+
+for my $rule ('hide-config', 'show-config') {
+	css_is("\@use \"$rule\";", <<'CSS', "$rule configures an unexposed variable", include_paths => [$dir]);
+.configured {
+  hidden: configured;
+  visible: original;
+}
+CSS
+}
+
+css_is('@use "guarded-config" with ($visible: outer);', <<'CSS', 'outer configuration overrides guarded forward default', include_paths => [$dir]);
+.configured {
+  hidden: original;
+  visible: outer;
+}
+CSS
+
+css_is('@use "null-config";', <<'CSS', 'null forward configuration uses module default', include_paths => [$dir]);
+.configured {
+  hidden: original;
+  visible: original;
+}
+CSS
+
+fixture('base', <<'SCSS');
+$visible: yes;
+$hidden: no;
+@function pick() { @return yes; }
+@function hidden() { @return no; }
+@mixin emit() { selected: yes; }
+@mixin hidden() { selected: no; }
+SCSS
+fixture('middle', '@forward "base";');
+fixture('nested', '@forward "middle" as pre-* show $pre-visible, pre-pick, pre-emit;');
+
+css_is(<<'SCSS', <<'CSS', 'nested forwards apply prefix and filters to inherited members', include_paths => [$dir]);
+@use "sass:map";
+@use "sass:meta";
+@use "nested";
+a {
+  visible: nested.$pre-visible;
+  value: nested.pre-pick();
+  @include nested.pre-emit();
+  hidden-var: map.has-key(meta.module-variables("nested"), "pre-hidden");
+  hidden-fn: map.has-key(meta.module-functions("nested"), "pre-hidden");
+  hidden-mixin: map.has-key(meta.module-mixins("nested"), "pre-hidden");
+}
+SCSS
+a {
+  visible: yes;
+  value: yes;
+  selected: yes;
+  hidden-var: false;
+  hidden-fn: false;
+  hidden-mixin: false;
+}
+CSS
+
+fixture('import-forward', '@forward "base" as pre-*;');
+css_is(<<'SCSS', <<'CSS', 'global assignment after a filtered import forward', include_paths => [$dir]);
+@import "import-forward";
+@mixin set() { $created: 1 !global; }
+@include set();
+x { value: $created; }
+SCSS
+x {
+  value: 1;
+}
+CSS
+
+fixture('invalid-config', '@forward "target" hide $hidden with ($missing: value);');
+my ($invalid_css, $invalid_error) = sass_compile(
+	'@use "invalid-config";', include_paths => [$dir]
+);
+like($invalid_error, qr/\$missing was not declared with !default/, 'invalid hidden-forward configuration still fails');
+
+fixture('hidden-guarded', '@forward "target" hide $hidden with ($hidden: fallback !default);');
+my ($hidden_css, $hidden_error) = sass_compile(
+	'@use "hidden-guarded" with ($hidden: outer);', include_paths => [$dir]
+);
+like($hidden_error, qr/\$hidden was not declared with !default/, 'hidden member does not accept outer configuration');
+
+fixture('other', '@mixin emit() { selected: other; }');
+fixture('conflict', '@forward "middle"; @forward "other";');
+my ($conflict_css, $conflict_error) = sass_compile(
+	'@use "conflict";', include_paths => [$dir]
+);
+like($conflict_error, qr/Two forwarded modules both define a mixin named emit/, 'nested forward conflicts are not silently ignored');
+
 done_testing();
