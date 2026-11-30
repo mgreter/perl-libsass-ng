@@ -1,5 +1,6 @@
 use strict;
 use warnings;
+use utf8;
 use Test::More;
 use File::Temp qw(tempdir);
 use CSS::Sass qw(sass_compile SASS_STYLE_EXPANDED);
@@ -12,6 +13,33 @@ sub css_is {
 	is($error, undef, "$name compiles");
 	is($css, $expected, $name);
 }
+
+css_is(<<'SCSS', <<'CSS', 'identifier scanning preserves Unicode, escapes and unit subtraction');
+$long-name_123: 2;
+$naïve: 3;
+$escape\64-name: 5;
+.mixed-α\62 eta {
+  long-property_123: $long-name_123;
+  nonascii: $naïve;
+  escaped: $escape\64-name;
+  subtract: 12px-3px;
+  custom: --long-name_123;
+}
+SCSS
+@charset "UTF-8";
+.mixed-αbeta {
+  long-property_123: 2;
+  nonascii: 3;
+  escaped: 5;
+  subtract: 9px;
+  custom: --long-name_123;
+}
+CSS
+
+my ($identifier_css, $identifier_error) = sass_compile(
+	".mixed-α\\62 eta {\n  long-property_123: (1px + );\n}\n"
+);
+like($identifier_error, qr{stream://stdin 2:29\s+root stylesheet}, 'identifier scanning preserves later error positions');
 
 css_is(<<'SCSS', <<'CSS', 'metadata only sees initialized declarations');
 @use "sass:meta";
