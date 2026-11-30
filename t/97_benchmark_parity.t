@@ -74,6 +74,16 @@ like($comment_error, qr{stream://stdin 3:27\s+root stylesheet}, 'comment scannin
 my (undef, $string_error) = sass_compile('a {x: "long text # item"; y: (1px + );}');
 like($string_error, qr{stream://stdin 1:37\s+root stylesheet}, 'string scanning preserves later error positions');
 
+css_is("  \t\r\n/* comment */\r\n\t  a  { \t\r\n b: c;\r\n }\n", <<'CSS', 'whitespace runs preserve comments and CRLF');
+/* comment */
+a {
+  b: c;
+}
+CSS
+
+my (undef, $whitespace_error) = sass_compile(" \t\r\n  a {\t foo: (1px + ); }");
+like($whitespace_error, qr{stream://stdin 2:20\s+root stylesheet}, 'whitespace runs preserve later error positions');
+
 css_is(<<'SCSS', <<'CSS', 'metadata only sees initialized declarations');
 @use "sass:meta";
 $outer: 1;
