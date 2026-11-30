@@ -3,7 +3,7 @@ use warnings;
 use utf8;
 use Test::More;
 use File::Temp qw(tempdir);
-use CSS::Sass qw(sass_compile SASS_STYLE_EXPANDED SASS_STYLE_COMPRESSED);
+use CSS::Sass qw(sass_compile SASS_STYLE_EXPANDED SASS_STYLE_COMPACT SASS_STYLE_COMPRESSED);
 
 sub css_is {
 	my ($source, $expected, $name, %options) = @_;
@@ -13,6 +13,26 @@ sub css_is {
 	is($error, undef, "$name compiles");
 	is($css, $expected, $name);
 }
+
+my $scheduled_output = 'a, b { x: 1; y: 2; } c { z: 3; }';
+css_is($scheduled_output, <<'CSS', 'expanded output flushes pending whitespace and delimiters');
+a, b {
+  x: 1;
+  y: 2;
+}
+
+c {
+  z: 3;
+}
+CSS
+css_is($scheduled_output, <<'CSS', 'compact output flushes pending whitespace and delimiters', output_style => SASS_STYLE_COMPACT);
+a, b { x: 1; y: 2; }
+
+c { z: 3; }
+CSS
+css_is($scheduled_output, "a,b{x:1;y:2}c{z:3}\n",
+	'compressed output flushes pending delimiters without optional whitespace',
+	output_style => SASS_STYLE_COMPRESSED);
 
 css_is(<<'SCSS', <<'CSS', 'identifier scanning preserves Unicode, escapes and unit subtraction');
 $long-name_123: 2;
