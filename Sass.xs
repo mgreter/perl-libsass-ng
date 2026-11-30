@@ -747,8 +747,9 @@ void finalize_sass_error(struct SassCompiler* compiler, HV* RETVAL)
     size_t error_line = sass_error_get_line(error);
     size_t error_column = sass_error_get_column(error);
     const char* error_path = sass_error_get_path(error);
-    const char* error_css = sass_error_get_css(error);
-    const char* error_json = sass_error_get_json(error);
+    // these two are heap copies that we own and must release
+    char* error_css = sass_error_get_css(error);
+    char* error_json = sass_error_get_json(error);
     const char* error_string = sass_error_get_string(error);
     const char* error_content = sass_error_get_content(error);
     const char* error_formatted = sass_error_get_formatted(error);
@@ -761,6 +762,10 @@ void finalize_sass_error(struct SassCompiler* compiler, HV* RETVAL)
     SV* sv_error_string = error_string ? newSVpv(error_string, 0) : &PL_sv_undef;
     SV* sv_error_content = error_content ? newSVpv(error_content, 0) : &PL_sv_undef;
     SV* sv_error_formatted = error_formatted ? newSVpv(error_formatted, 0) : &PL_sv_undef;
+
+    // the perl strings hold their own copies now
+    sass_free_c_string(error_css);
+    sass_free_c_string(error_json);
 
     SvUTF8_on(sv_error_css);
     SvUTF8_on(sv_error_path);

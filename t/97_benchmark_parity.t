@@ -37,6 +37,10 @@ my $list_css = sass_compile('a { b: pair(); c: nested(); }', functions => {
 like($list_css, qr/b: 1, "x", 3;/, 'perl array returned from custom function becomes a comma list');
 like($list_css, qr/c: 1, 2 "y";/, 'blessed perl array becomes a space list with nested items');
 
+my (undef, undef, $failed) = sass_compile('a { b: ; }');
+like($failed->{error_css}, qr/Error/, 'error css survives releasing the native copy');
+like($failed->{error_json}, qr/"formatted"/, 'error json survives releasing the native copy');
+
 my $scheduled_output = 'a, b { x: 1; y: 2; } c { z: 3; }';
 css_is($scheduled_output, <<'CSS', 'expanded output flushes pending whitespace and delimiters');
 a, b {
