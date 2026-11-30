@@ -134,6 +134,38 @@ SCSS
 }
 CSS
 
+css_is(<<'SCSS', <<'CSS', 'multiline extender line breaks survive unification');
+%control {
+  &:focus, &:hover { x: y; }
+}
+.a, .b,
+.c, .d { @extend %control; }
+.e { @extend %control; }
+SCSS
+.e:focus, .a:focus, .b:focus,
+.c:focus, .d:focus, .e:hover, .a:hover, .b:hover,
+.c:hover, .d:hover {
+  x: y;
+}
+CSS
+
+css_is(<<'SCSS', <<'CSS', 'line breaks do not leak through a reused extender');
+h2,
+h1 { x: y; }
+h1 { z: w; }
+.h1 { @extend h1; }
+SCSS
+h2,
+h1,
+.h1 {
+  x: y;
+}
+
+h1, .h1 {
+  z: w;
+}
+CSS
+
 my $dir = tempdir(CLEANUP => 1);
 open my $import, '>', "$dir/_comment.scss" or die "open import: $!";
 print {$import} "/* imported comment */\n" or die "write import: $!";
