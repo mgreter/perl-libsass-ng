@@ -41,6 +41,39 @@ my ($identifier_css, $identifier_error) = sass_compile(
 );
 like($identifier_error, qr{stream://stdin 2:29\s+root stylesheet}, 'identifier scanning preserves later error positions');
 
+my $parser_edges = <<'SCSS';
+$part: xyz;
+.test-#{$part}-after {
+  custom-#{$part}-naïve\62 eta: "before text #{$part} after α \26  end";
+  text: "one # two\\three\"four #{$part} five";
+  // comment with tabs and Unicode café
+  // another comment
+  after: true;
+}
+SCSS
+my $parser_edges_css = <<'CSS';
+@charset "UTF-8";
+.test-xyz-after {
+  custom-xyz-naïvebeta: "before text xyz after α & end";
+  text: 'one # two\\three"four xyz five';
+  after: true;
+}
+CSS
+$parser_edges =~ s/comment with tabs/comment\twith tabs/;
+css_is($parser_edges, $parser_edges_css, 'interpolated identifiers and strings preserve escapes and Unicode');
+$parser_edges =~ s/\n/\r\n/g;
+css_is($parser_edges, $parser_edges_css, 'comments and interpolation preserve CRLF handling');
+$parser_edges =~ s/\r\n/\r/g;
+css_is($parser_edges, $parser_edges_css, 'comments and interpolation preserve CR handling');
+
+my (undef, $comment_error) = sass_compile(
+	"// long comment text   \r\n// another comment\r\na { long-property: (1px + ); }\n"
+);
+like($comment_error, qr{stream://stdin 3:27\s+root stylesheet}, 'comment scanning preserves later error positions');
+
+my (undef, $string_error) = sass_compile('a {x: "long text # item"; y: (1px + );}');
+like($string_error, qr{stream://stdin 1:37\s+root stylesheet}, 'string scanning preserves later error positions');
+
 css_is(<<'SCSS', <<'CSS', 'metadata only sees initialized declarations');
 @use "sass:meta";
 $outer: 1;
