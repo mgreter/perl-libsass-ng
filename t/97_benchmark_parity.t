@@ -195,6 +195,19 @@ sub fixture {
 	close $fh or die "close $name: $!";
 }
 
+fixture('extend-base', '.target { value: one; } .other { value: two; }');
+fixture('extend-first', '@use "extend-base"; .same { @extend .target; } .first { @extend .other; }');
+fixture('extend-second', '@use "extend-base"; .same { @extend .target !optional; } .second { @extend .other; }');
+css_is('@use "extend-first"; @use "extend-second";', <<'CSS', 'overlapping module extensions merge and retain ordering', include_paths => [$dir]);
+.target, .same {
+  value: one;
+}
+
+.other, .second, .first {
+  value: two;
+}
+CSS
+
 fixture('global', <<'SCSS');
 @use "sass:list";
 $items: () !default;
