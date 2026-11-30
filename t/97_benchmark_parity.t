@@ -326,6 +326,17 @@ h1, .h1 {
 }
 CSS
 
+css_is(<<'SCSS', <<'CSS', 'selector extension keeps distinct pseudo arguments and removes duplicates');
+@use "sass:selector";
+.test {
+  result: selector.extend(".one .one", ".one", ".a:not(.x), .a:not(.y), .a:not(.x), .c");
+}
+SCSS
+.test {
+  result: .one .one, .a:not(.x) .one, .a:not(.y) .one, .c .one, .one .a:not(.x), .a:not(.x) .a:not(.x), .a:not(.y) .a:not(.x), .c .a:not(.x), .one .a:not(.y), .a:not(.x) .a:not(.y), .a:not(.y) .a:not(.y), .c .a:not(.y), .one .c, .a:not(.x) .c, .a:not(.y) .c, .c .c;
+}
+CSS
+
 my $dir = tempdir(CLEANUP => 1);
 open my $import, '>', "$dir/_comment.scss" or die "open import: $!";
 print {$import} "/* imported comment */\n" or die "write import: $!";
