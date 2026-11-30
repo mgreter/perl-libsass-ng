@@ -201,6 +201,37 @@ SCSS
 }
 CSS
 
+css_is(<<'SCSS', <<'CSS', 'empty calls preserve defaults and nonempty arguments are evaluated');
+@use "sass:list";
+$trace: "";
+@function next() {
+  $trace: $trace + x !global;
+  @return 7;
+}
+@function zero() { @return ok; }
+@function capture($first: fallback, $rest...) {
+  @return $first list.length($rest);
+}
+@mixin defaults($value: mixed) { mixin: $value; }
+.test {
+  plain: zero();
+  defaults: capture();
+  named: capture($first: next());
+  spread: capture((one, two, three)...);
+  trace: $trace;
+  @include defaults();
+}
+SCSS
+.test {
+  plain: ok;
+  defaults: fallback 0;
+  named: 7 0;
+  spread: one 2;
+  trace: "x";
+  mixin: mixed;
+}
+CSS
+
 css_is(<<'SCSS', <<'CSS', 'metadata only sees initialized declarations');
 @use "sass:meta";
 $outer: 1;
