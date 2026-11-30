@@ -204,7 +204,8 @@ struct SassValue* sv_to_sass_value(SV* sv)
         // special check for space separated lists
         if (sv_derived_from(org, "CSS::Sass::Value::List::Space")) sep = SASS_SPACE;
         struct SassValue* list = sass_make_list(sep, false);
-        for (size_t i = 0; i < sass_list_get_size(list); i++) {
+        // iterate the perl array (the new libsass list starts out empty)
+        for (SSize_t i = 0; i <= av_len(av); i++) {
             SV** value_svp = av_fetch(av, i, false);
             SV* value_sv = value_svp ? *value_svp : &PL_sv_undef;
             sass_list_push(list, sv_to_sass_value(value_sv));
