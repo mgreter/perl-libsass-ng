@@ -87,7 +87,10 @@ struct SassValue* sass_make_error_f(char* format,...)
     va_start(ap, format);
     SV* res = vnewSVpvf(format, &ap);
     va_end(ap);
-    return sass_make_error(SvPV_nolen(res));
+    struct SassValue* error = sass_make_error(SvPV_nolen(res));
+    // the message was copied by libsass
+    SvREFCNT_dec(res);
+    return error;
 }
 
 // convert from perl to libsass
@@ -169,8 +172,7 @@ struct SassValue* sv_to_sass_value(SV* sv)
                     double val = SvNV(num);
                     if (len > 0) {
                       SV** unit_svp = av_fetch(number, 1, false);
-                      SV* unit_sv = unit_svp ? *unit_svp : newSVpv("", 0);
-                      return sass_make_number(val, SvPV_nolen(unit_sv));
+                      return sass_make_number(val, unit_svp ? SvPV_nolen(*unit_svp) : "");
                     }
                     return sass_make_number(val, "");
                   }

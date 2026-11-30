@@ -21,6 +21,15 @@ my ($import_css, $import_error) = sass_compile(
 is($import_css, undef, 'custom import error does not produce CSS');
 like($import_error, qr/importer declined the source/, 'custom import error survives ownership transfer');
 
+my ($fn_css, $fn_error) = sass_compile('a { b: boom(); }',
+	functions => { 'boom()' => sub { die "kaboom\n" } });
+is($fn_css, undef, 'dying custom function does not produce CSS');
+like($fn_error, qr/Perl sub died with message: kaboom/, 'dying custom function reports its message');
+
+my $number_css = sass_compile('a { b: fiver(); }',
+	functions => { 'fiver()' => sub { return CSS::Sass::Value::Number->new(5, 'px') } });
+like($number_css, qr/b: 5px;/, 'number with unit is returned from custom function');
+
 my $scheduled_output = 'a, b { x: 1; y: 2; } c { z: 3; }';
 css_is($scheduled_output, <<'CSS', 'expanded output flushes pending whitespace and delimiters');
 a, b {
