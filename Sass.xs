@@ -498,10 +498,10 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
             char* cp_mapjson = mapjson ? strdup(mapjson) : 0;
             struct SassImport* import = sass_make_import(
                 path, path, cp_source, cp_mapjson, SASS_IMPORT_AUTO);
-            sass_import_list_push(incs, import);
-            if (error_msg && strlen(error_msg) > 0) {
+            if (import && error_msg && strlen(error_msg) > 0) {
               sass_import_set_error_message(import, error_msg);
             }
+            sass_import_list_push(incs, import);
             ++len;
         }
         // EO each SV in AV

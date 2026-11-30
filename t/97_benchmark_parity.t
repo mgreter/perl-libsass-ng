@@ -14,6 +14,13 @@ sub css_is {
 	is($css, $expected, $name);
 }
 
+my ($import_css, $import_error) = sass_compile(
+	'@import "virtual";',
+	importer => sub { return [['virtual.scss', '', '', 'importer declined the source']] }
+);
+is($import_css, undef, 'custom import error does not produce CSS');
+like($import_error, qr/importer declined the source/, 'custom import error survives ownership transfer');
+
 my $scheduled_output = 'a, b { x: 1; y: 2; } c { z: 3; }';
 css_is($scheduled_output, <<'CSS', 'expanded output flushes pending whitespace and delimiters');
 a, b {
