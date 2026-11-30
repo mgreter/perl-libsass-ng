@@ -122,6 +122,30 @@ is($compressed_strings,
 	"\x{feff}a{unquoted:ascii ${bmp}a ${supplementary}f α end;quoted:\"ascii ${bmp}a ${supplementary}f α end\";escaped:'a\"b\\\\c'}\n",
 	'compressed strings preserve private-use characters and ASCII escapes');
 
+my $unquoted_expected = <<'CSS';
+@charset "UTF-8";
+a {
+  plain: alpha   beta;
+  tab: alphaTABbeta;
+  newline: alpha beta;
+  carriage: alphaCRbeta;
+  unicode: café;
+}
+CSS
+$unquoted_expected =~ s/TAB/\t/;
+$unquoted_expected =~ s/CR/\r/;
+css_is(<<'SCSS', $unquoted_expected, 'unquoted strings preserve ASCII whitespace and Unicode');
+@use "sass:string";
+a {
+  plain: string.unquote("alpha   beta");
+  empty: string.unquote("");
+  tab: string.unquote("alpha\9 beta");
+  newline: string.unquote("alpha\a    beta");
+  carriage: string.unquote("alpha\d beta");
+  unicode: string.unquote("café");
+}
+SCSS
+
 css_is("  \t\r\n/* comment */\r\n\t  a  { \t\r\n b: c;\r\n }\n", <<'CSS', 'whitespace runs preserve comments and CRLF');
 /* comment */
 a {
