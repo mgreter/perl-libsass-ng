@@ -396,6 +396,21 @@ SCSS
 }
 CSS
 
+my $large_extension = <<'SCSS';
+.target { color: red; }
+.target:not(.blocked) { color: blue; }
+@for $i from 1 through 260 {
+  .extension-#{$i} { @extend .target; }
+}
+.after { @extend .extension-1; }
+SCSS
+my @large_selectors = ('.target', (map { ".extension-$_" } reverse 1 .. 260), '.after');
+my $large_plain = join(', ', @large_selectors);
+my $large_pseudo = join(', ', map { "$_:not(.blocked)" } @large_selectors);
+css_is($large_extension,
+	"$large_plain {\n  color: red;\n}\n\n$large_pseudo {\n  color: blue;\n}\n",
+	'large extension lists preserve order, pseudos and late targets');
+
 my $dir = tempdir(CLEANUP => 1);
 open my $import, '>', "$dir/_comment.scss" or die "open import: $!";
 print {$import} "/* imported comment */\n" or die "write import: $!";
