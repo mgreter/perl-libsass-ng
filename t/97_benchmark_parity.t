@@ -30,6 +30,13 @@ my $number_css = sass_compile('a { b: fiver(); }',
 	functions => { 'fiver()' => sub { return CSS::Sass::Value::Number->new(5, 'px') } });
 like($number_css, qr/b: 5px;/, 'number with unit is returned from custom function');
 
+my $list_css = sass_compile('a { b: pair(); c: nested(); }', functions => {
+	'pair()' => sub { return [ 1, 'x', 3 ] },
+	'nested()' => sub { return bless([ [ 1, 2 ], 'y' ], 'CSS::Sass::Value::List::Space') },
+});
+like($list_css, qr/b: 1, "x", 3;/, 'perl array returned from custom function becomes a comma list');
+like($list_css, qr/c: 1, 2 "y";/, 'blessed perl array becomes a space list with nested items');
+
 my $scheduled_output = 'a, b { x: 1; y: 2; } c { z: 3; }';
 css_is($scheduled_output, <<'CSS', 'expanded output flushes pending whitespace and delimiters');
 a, b {
