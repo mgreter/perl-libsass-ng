@@ -84,6 +84,95 @@ CSS
 my (undef, $whitespace_error) = sass_compile(" \t\r\n  a {\t foo: (1px + ); }");
 like($whitespace_error, qr{stream://stdin 2:20\s+root stylesheet}, 'whitespace runs preserve later error positions');
 
+css_is(<<'SCSS', <<'CSS', 'each iteration snapshots maps and lists before mutation');
+@use "sass:map";
+@use "sass:list";
+$m: (a: 1, b: 2, c: 3);
+@each $k, $v in $m {
+  .map-#{$k} { v: $v }
+  $m: map.remove($m, $k) !global;
+}
+$items: (a, b, c);
+@each $item in $items {
+  .list-#{$item} { v: $item }
+  $items: list.append($items, x) !global;
+}
+SCSS
+.map-a {
+  v: 1;
+}
+
+.map-b {
+  v: 2;
+}
+
+.map-c {
+  v: 3;
+}
+
+.list-a {
+  v: a;
+}
+
+.list-b {
+  v: b;
+}
+
+.list-c {
+  v: c;
+}
+CSS
+
+my (undef, $duplicate_map_error) = sass_compile(
+	'@function fail() { @error "value evaluated"; } a { x: (a: 1, a: fail()); }'
+);
+like($duplicate_map_error, qr/Duplicate key/, 'duplicate map key is detected');
+unlike($duplicate_map_error, qr/^Error: value evaluated/m, 'duplicate map value is not evaluated');
+
+css_is(<<'SCSS', <<'CSS', 'map keys retain their values when value evaluation changes a variable');
+@use "sass:list";
+@use "sass:meta";
+$key: (a, b);
+@function mutate-key() {
+  $key: list.append($key, c) !global;
+  @return 1;
+}
+.out {
+  result: meta.inspect(($key: mutate-key()));
+  after: meta.inspect($key);
+}
+SCSS
+.out {
+  result: ((a, b): 1);
+  after: a, b, c;
+}
+CSS
+
+css_is(<<'SCSS', <<'CSS', 'variable references follow changing loop scope');
+$b: 10;
+@for $i from 1 through 3 {
+  .step-#{$i} { value: $b; }
+  $b: $i;
+}
+.after { value: $b; }
+SCSS
+.step-1 {
+  value: 10;
+}
+
+.step-2 {
+  value: 1;
+}
+
+.step-3 {
+  value: 2;
+}
+
+.after {
+  value: 3;
+}
+CSS
+
 css_is(<<'SCSS', <<'CSS', 'metadata only sees initialized declarations');
 @use "sass:meta";
 $outer: 1;
