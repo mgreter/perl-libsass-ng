@@ -302,6 +302,37 @@ a {
 }
 CSS
 
+css_is(<<'SCSS', <<'CSS', 'number operations preserve units and slash values');
+@use "sass:math";
+@use "sass:meta";
+$slash: 12px / 4;
+.number {
+  unitless: 2 + 3;
+  unit: 4px * 2;
+  convert: 1in + 2.54cm;
+  quotient: math.div(4px, 2px);
+  complex: meta.inspect(math.div(4px, 2s));
+  modulo: 7px % 4px;
+  slash: $slash;
+  calculated: $slash + 2px;
+}
+SCSS
+.number {
+  unitless: 5;
+  unit: 8px;
+  convert: 2in;
+  quotient: 2;
+  complex: calc(2px / 1s);
+  modulo: 3px;
+  slash: 3px;
+  calculated: 5px;
+}
+CSS
+
+my (undef, $unit_error) = sass_compile('a { value: 1px + 1s; }');
+like($unit_error, qr/1px and 1s have incompatible units/, 'number operations preserve incompatible-unit errors');
+like($unit_error, qr{stream://stdin 1:18\s+root stylesheet}, 'unit errors preserve operand positions');
+
 css_is(<<'SCSS', <<'CSS', 'inspect preserves shortest full-precision values');
 @use "sass:meta";
 @use "sass:math";
