@@ -3,7 +3,7 @@ use warnings;
 use utf8;
 use Test::More;
 use File::Temp qw(tempdir);
-use CSS::Sass qw(sass_compile SASS_STYLE_EXPANDED);
+use CSS::Sass qw(sass_compile SASS_STYLE_EXPANDED SASS_STYLE_COMPRESSED);
 
 sub css_is {
 	my ($source, $expected, $name, %options) = @_;
@@ -73,6 +73,34 @@ like($comment_error, qr{stream://stdin 3:27\s+root stylesheet}, 'comment scannin
 
 my (undef, $string_error) = sass_compile('a {x: "long text # item"; y: (1px + );}');
 like($string_error, qr{stream://stdin 1:37\s+root stylesheet}, 'string scanning preserves later error positions');
+
+my $string_serialization = <<'SCSS';
+@use "sass:string";
+a {
+  unquoted: string.unquote("ascii PUA_BMPa PUA_SUPPLEMENTARYf α end");
+  quoted: "ascii PUA_BMPa PUA_SUPPLEMENTARYf α end";
+  escaped: "a\22 b\5c c";
+}
+SCSS
+my $bmp = chr(0xe000);
+my $supplementary = chr(0xf0000);
+$string_serialization =~ s/PUA_BMP/$bmp/g;
+$string_serialization =~ s/PUA_SUPPLEMENTARY/$supplementary/g;
+css_is($string_serialization, <<'CSS', 'string serialization preserves private-use escaping');
+@charset "UTF-8";
+a {
+  unquoted: ascii \e000 a \f0000 f α end;
+  quoted: "ascii \e000 a \f0000 f α end";
+  escaped: 'a"b\\c';
+}
+CSS
+my ($compressed_strings, $compressed_error) = sass_compile(
+	$string_serialization, output_style => SASS_STYLE_COMPRESSED, precision => 10
+);
+is($compressed_error, undef, 'compressed strings compile');
+is($compressed_strings,
+	"\x{feff}a{unquoted:ascii ${bmp}a ${supplementary}f α end;quoted:\"ascii ${bmp}a ${supplementary}f α end\";escaped:'a\"b\\\\c'}\n",
+	'compressed strings preserve private-use characters and ASCII escapes');
 
 css_is("  \t\r\n/* comment */\r\n\t  a  { \t\r\n b: c;\r\n }\n", <<'CSS', 'whitespace runs preserve comments and CRLF');
 /* comment */
