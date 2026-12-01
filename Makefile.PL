@@ -794,7 +794,7 @@ sub libsass_plugin_glob
 	push @ret, 'GLOB_LIB = $(INST_ARCHAUTODIR)/plugins/glob/glob.$(SO)';
 	# special case (does not compile with perl inc path)
 	# readdir and friends were not available from headers
-	push @ret, 'plugins/glob/vendor/FS$(OBJ_EXT):';
+	push @ret, 'plugins/glob/vendor/FS$(OBJ_EXT): plugins/glob/vendor/FS.cpp plugins/glob/vendor/FS.hpp';
 	push @ret, "\t" . '$(CCCMD) $(CCCDLFLAGS) $(PASTHRU_DEFINE) $(DEFINE) -xc++ -std=c++0x $*.cpp';
 	# create the target for the makefile
 	push @ret, '$(GLOB_LIB): $(LIBSASS_LIB) $(GLOB_OBJ)';
