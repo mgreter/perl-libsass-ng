@@ -177,6 +177,7 @@ sub normalize_result {
 sub expect { normalize_result($_[0]->expected) }
 sub css { $_[0]->execute; normalize_result($_[0]->{css}) }
 sub err { $_[0]->execute; normalize_result($_[0]->{err}) }
+sub success { $_[0]->execute; return !$_[0]->{status}; }
 
 sub msg {
 	my ($spec) = @_;
@@ -196,6 +197,7 @@ sub execute
 	# only execute each test once
 	return if defined $spec->{css};
 	return if defined $spec->{err};
+	return if defined $spec->{status};
 
 	# CSS::Sass options
 	my %options = (
@@ -221,6 +223,7 @@ sub execute
 	$spec->{css} = $css;
 	$spec->{msg} = $stats->{"stderr_string"};
 	$spec->{err} = $stats->{"error_formatted"};
+	$spec->{status} = $stats->{"error_status"};
 
 	# return the results
 	return $css;
@@ -486,7 +489,7 @@ foreach my $spec (@specs)
 {
 	eq_or_diff ($spec->css, $spec->expect, "CSS: " . $spec->file);
 
-	if (!$spec->css) {
+	if (!$spec->success) {
 		eq_or_diff ($spec->err, $spec->stderr, "Errors: " . $spec->file);
 	} else {
 		ok('Skip error case since we had css result');
@@ -494,7 +497,7 @@ foreach my $spec (@specs)
 
 	if ($spec->query('wtodo')) {
 		ok('Warning marked as todo for libsass');
-	} elsif (!$spec->css) {
+	} elsif (!$spec->success) {
 		# Error specs assert their complete stderr as the error result, which
 		# already includes any warnings emitted before the error.
 		ok('Skip warning check for error spec');
