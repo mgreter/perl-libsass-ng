@@ -158,6 +158,7 @@ sub stdmsg {
 
 sub expected {
 	my ($spec) = @_;
+	return "" if -f catfile($spec->{root}->{root}, "error-libsass");
 	return read_spec_file(
 		$spec,
 		"expected_output-libsass.css",
