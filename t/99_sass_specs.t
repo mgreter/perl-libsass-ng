@@ -156,9 +156,21 @@ sub stdmsg {
 	return $warning;
 }
 
+sub expects_error {
+	my ($spec) = @_;
+	my $root = $spec->{root}->{root};
+	# Implementation-specific expectations override generic expectations:
+	# an expected LibSass error means output.css is for another compiler.
+	return 0 if -f catfile($root, "output-libsass.css");
+	return 1 if -f catfile($root, "error-libsass");
+	return 0 if -f catfile($root, "output.css");
+	return 1 if -f catfile($root, "error");
+	return 0;
+}
+
 sub expected {
 	my ($spec) = @_;
-	return "" if -f catfile($spec->{root}->{root}, "error-libsass");
+	return "" if expects_error($spec);
 	return read_spec_file(
 		$spec,
 		"expected_output-libsass.css",
