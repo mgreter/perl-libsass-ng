@@ -88,6 +88,43 @@ my ($identifier_css, $identifier_error) = sass_compile(
 );
 like($identifier_error, qr{stream://stdin 2:29\s+root stylesheet}, 'identifier scanning preserves later error positions');
 
+css_is(<<'SCSS', <<'CSS', 'string index borrows inputs and counts Unicode code points');
+@use "sass:string";
+a {
+  found: string.index("long-αβγ-string-with-a-long-suffix", "string-with-a-long-suffix");
+  absent: inspect(string.index("long-αβγ-string-with-a-long-suffix", "missing"));
+  empty: string.index("αβ", "");
+}
+SCSS
+a {
+  found: 10;
+  absent: null;
+  empty: 1;
+}
+CSS
+
+css_is(<<'SCSS', <<'CSS', 'selector buffers preserve sigils, initial escapes and custom identifiers');
+%\31 long-placeholder-name { from: placeholder; }
+.\31 long-class-name, #\31 long-id-name, .--long-custom-name {
+  text: "escaped\000041";
+  url: url(long-directory-name/long-file-name.png);
+}
+.target { @extend %\31 long-placeholder-name; }
+SCSS
+.target {
+  from: placeholder;
+}
+
+.\31 long-class-name, #\31 long-id-name, .--long-custom-name {
+  text: "escapedA";
+  url: url(long-directory-name/long-file-name.png);
+}
+CSS
+
+my (undef, $missing_identifier_error) = sass_compile('. { value: x; }');
+like($missing_identifier_error, qr{stream://stdin 1:2\s+root stylesheet},
+	'prefilled selector buffer preserves missing-identifier error position');
+
 my $parser_edges = <<'SCSS';
 $part: xyz;
 .test-#{$part}-after {
@@ -679,6 +716,29 @@ $hidden: no;
 SCSS
 fixture('middle', '@forward "base";');
 fixture('nested', '@forward "middle" as pre-* show $pre-visible, pre-pick, pre-emit;');
+
+fixture('long-forward-base', <<'SCSS');
+$long_forwarded_variable_name: shared;
+@function long_forwarded_function_name() { @return shared; }
+@mixin long_forwarded_mixin_name() { selected: shared; }
+SCSS
+fixture('long-forward-left', '@forward "long-forward-base";');
+fixture('long-forward-right', '@forward "long-forward-base";');
+fixture('long-forward-diamond', '@forward "long-forward-left"; @forward "long-forward-right";');
+css_is(<<'SCSS', <<'CSS', 'unprefixed diamond forwards retain long normalized member names', include_paths => [$dir]);
+@use "long-forward-diamond" as shared;
+a {
+  variable: shared.$long-forwarded-variable-name;
+  function: shared.long-forwarded-function-name();
+  @include shared.long-forwarded-mixin-name();
+}
+SCSS
+a {
+  variable: shared;
+  function: shared;
+  selected: shared;
+}
+CSS
 
 css_is(<<'SCSS', <<'CSS', 'nested forwards apply prefix and filters to inherited members', include_paths => [$dir]);
 @use "sass:map";
