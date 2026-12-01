@@ -57,7 +57,7 @@ my $skip_git = env_option 'PSASS_SKIP_GIT', 0;
 my (@libs, @flags, @defs, @incs);
 
 # start by adding the main incs
-push @incs, '.', 'libsass/include';
+push @incs, '.', 'libsass/include', 'libsass/src';
 
 # query version of libsass dep
 my $libsass_version = '[na]';
