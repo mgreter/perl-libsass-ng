@@ -168,4 +168,5 @@ Copyright And Licence
 Copyright © 2013-2014 by David Caldwell  
 Copyright © 2014-2017 by Marcel Greter
 
-This library is released under the MIT license.
+This library is released under the MIT license. Vendored components have
+their own licenses; see [third-party licenses](THIRD_PARTY_LICENSES.md).
