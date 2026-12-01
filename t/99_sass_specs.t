@@ -173,8 +173,6 @@ sub expected {
 	return "" if expects_error($spec);
 	return read_spec_file(
 		$spec,
-		"expected_output-libsass.css",
-		"expected_output.css",
 		"output-libsass.css",
 		"output.css",
 	);
