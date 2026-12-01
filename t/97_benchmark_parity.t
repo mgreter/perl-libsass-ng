@@ -180,6 +180,24 @@ a {
 }
 CSS
 
+css_is(<<'SCSS', <<'CSS', 'lookbehind distinguishes negative list items from subtraction');
+a {
+  negative-list: 0 -2px;
+  fractional-list: 1em -.125em;
+  string-list: inset -2px;
+  subtraction: 12px-3px;
+  spaced-subtraction: 12px - 3px;
+}
+SCSS
+a {
+  negative-list: 0 -2px;
+  fractional-list: 1em -0.125em;
+  string-list: inset -2px;
+  subtraction: 9px;
+  spaced-subtraction: 9px;
+}
+CSS
+
 my (undef, $whitespace_error) = sass_compile(" \t\r\n  a {\t foo: (1px + ); }");
 like($whitespace_error, qr{stream://stdin 2:20\s+root stylesheet}, 'whitespace runs preserve later error positions');
 
