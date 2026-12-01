@@ -422,6 +422,42 @@ my (undef, $unit_error) = sass_compile('a { value: 1px + 1s; }');
 like($unit_error, qr/1px and 1s have incompatible units/, 'number operations preserve incompatible-unit errors');
 like($unit_error, qr{stream://stdin 1:18\s+root stylesheet}, 'unit errors preserve operand positions');
 
+css_is(<<'SCSS', <<'CSS', 'numeric scanning preserves whole-token rounding and unit boundaries');
+@use "sass:meta";
+a {
+  integer: meta.inspect(123456789012345678);
+  fraction: meta.inspect(1.23456789012345678);
+  exponent: meta.inspect(1.23456789012345678e17);
+  negative-exponent: meta.inspect(1.23456789012345678e-4);
+  leading-dot: .125e+2px;
+  percent: -1.25e1%;
+  exponent-like-unit: 1em;
+  subtraction: 1px-2px;
+}
+SCSS
+a {
+  integer: 123456789012345680;
+  fraction: 1.2345678901234567;
+  exponent: 123456789012345680;
+  negative-exponent: 0.00012345678901234567;
+  leading-dot: 12.5px;
+  percent: -12.5%;
+  exponent-like-unit: 1em;
+  subtraction: -1px;
+}
+CSS
+
+for my $case (['1e+', 15], ['.e2', 13], ['12345e+', 19]) {
+	my ($literal, $column) = @$case;
+	my (undef, $error) = sass_compile("a { value: $literal; }");
+	like($error, qr/Expected digit\./, "malformed number $literal preserves its diagnostic");
+	like($error, qr{stream://stdin 1:$column\s+root stylesheet}, "malformed number $literal preserves its position");
+}
+
+my (undef, $numeric_crlf_error) = sass_compile("a {\r\n  value: 12345.6789e+;\r\n}");
+like($numeric_crlf_error, qr/Expected digit\./, 'multi-digit number preserves its CRLF diagnostic');
+like($numeric_crlf_error, qr{stream://stdin 2:22\s+root stylesheet}, 'multi-digit number preserves its CRLF position');
+
 css_is(<<'SCSS', <<'CSS', 'inspect preserves shortest full-precision values');
 @use "sass:meta";
 @use "sass:math";
