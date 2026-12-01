@@ -52,7 +52,7 @@ Their embedded material has additional terms:
 | RSA MD5 | [md5.cpp](plugins/digest/vendor/md5/md5.cpp), [md5.h](plugins/digest/vendor/md5/md5.h); RSA notice in both files | C++ implementation **derived from the RSA Data Security, Inc. MD5 Message-Digest Algorithm**. Its notice requires specified identification in material mentioning or referencing the software or derivative, and retention of the notices. |
 | CRC-32 | [crc_32.cpp](plugins/digest/vendor/crc/crc_32.cpp); Gary S. Brown's unrestricted-use notice in the file | Adapted as a checksum implementation. |
 | CRC-16 | [crc_16.cpp](plugins/digest/vendor/crc/crc_16.cpp) | `crc16` closely matches [SNIPPETS' crc_16.c](https://github.com/vonj/snippets.org/blob/1cb6f61fc2352e7928f2f106478b6eef13b1a9d2/crc_16.c), without a clear per-file license; `crc16x` resembles a [Sunshine CRC example](https://www.sunshine2k.de/articles/coding/crc/understanding_crc.html#ch5). Provenance and rights remain unconfirmed. |
-| Glob matcher | [FS.cpp](plugins/glob/vendor/FS.cpp), [FS.hpp](plugins/glob/vendor/FS.hpp) | `pmatch` substantially matches code posted by Siler in [this Stack Overflow question](https://stackoverflow.com/questions/30823596/recursive-solutions-for-glob-pattern-matching), identified by the Stack Exchange API as [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Attribution, share-alike obligations and any separate permission require review. The origin of the rest of the file is not established by that match. |
+| Glob matcher | [FS.cpp](plugins/glob/vendor/FS.cpp), [FS.hpp](plugins/glob/vendor/FS.hpp) | `pmatch` adapts [Linux lib/glob.c](https://github.com/torvalds/linux/blob/0a6070839b1ef276d5b05bedfb787743e140fb17/lib/glob.c), using its MIT license option; the upstream file names no copyright holder. The adaptation supports only `*`, retains the plugin's root and hidden-name rules, and corrects backtracking. The earlier Stack Overflow-derived matcher remains in Git history, but not in the current files. The origin of the remaining path and directory code is unconfirmed. |
 | Image-size reader | [img-size.cpp](plugins/img-size/src/img-size.cpp) | Closely matches a [cplusplus.com forum post](https://cplusplus.com/forum/beginner/45217/#msg245385) whose poster found it elsewhere. The local public-domain assumption is unconfirmed; [GraphicSize](https://github.com/jmjatlanta/GraphicSize) also flags its origin as a licensing concern. Local changes include file-read failure checks. |
 | Windows getopt | [getopt.c](plugins/sassc/win/posix/getopt.c), [getopt.h](plugins/sassc/win/posix/getopt.h) | Includes Todd C. Miller's permissive notice and the NetBSD BSD-2-Clause notice; the header identifies public-domain material. Preserve the applicable notices. |
 | [Devel::PPPort](https://metacpan.org/pod/Devel::PPPort) | [ppport.h](ppport.h), [lib/CSS/ppport.h](lib/CSS/ppport.h); same terms as Perl itself | Generated portability headers, versions 3.45 and 3.19 respectively. Their terms are not replaced by this project's MIT license. |
@@ -79,9 +79,9 @@ review and include their applicable licenses and notices separately.
   exception requires a distributed Autoconf-generated configuration script;
   the tracked checkout has `configure.ac`, but no generated `configure`.
   Verify each release against the exception or the driver's GPL terms.
-- Establish the redistribution terms of CRC-16 and the image-size reader and
-  review the glob matcher's apparent CC BY-SA 3.0 provenance before asserting
-  that the checkout is MIT-compatible. Audit actual source and binary release
+- Establish the redistribution terms of CRC-16 and the image-size reader
+  before asserting that the checkout is MIT-compatible, and confirm the origin
+  of the remaining glob-plugin code. Audit actual source and binary release
   contents; this inventory alone does not establish release compliance. The
-  current [CPAN metadata](META.json) and [Makefile.PL](Makefile.PL) declare
-  MIT only and should be reviewed in light of the bundled material.
+  current [CPAN metadata](META.json) and [Makefile.PL](Makefile.PL) declare MIT
+  only and should be reviewed in light of the bundled material.
