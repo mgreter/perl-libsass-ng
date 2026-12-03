@@ -93,6 +93,11 @@ CSS::Sass Makefile.PL end-user options:
 Spec checkout
 -------------
 
+The optional native LibSass runner is built with `gmake spec` and runs as
+`libsass\lib\sass-spec.exe` on Windows (`libsass/lib/sass-spec` on POSIX).
+It supports literal filters but is not a drop-in replacement for the Perl test;
+see the LibSass README for options, progress, and diagnostic comparison.
+
 The Perl spec test defaults to the LibSass-owned `libsass/sass-spec` submodule.
 Initialize a new checkout with `git submodule update --init --recursive`.
 The old `t/sass-spec` directory was retained as a non-authoritative backup when
