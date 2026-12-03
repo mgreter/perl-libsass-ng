@@ -907,6 +907,9 @@ parse_hrx(input)
             sass_hrx_status_message(status));
     ENTER;
     SAVEDESTRUCTOR_X(free_hrx, archive);
+    for (i = 0; i < sass_hrx_warning_count(archive); ++i)
+      warn("HRX duplicate path '%s' at byte %lu; last entry wins",
+           sass_hrx_warning_path(archive, i), (unsigned long)sass_hrx_warning_offset(archive, i));
     entries = newHV();
     RETVAL = newRV_noinc((SV*)entries);
     SAVEFREESV(RETVAL);

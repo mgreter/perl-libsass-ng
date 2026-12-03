@@ -106,9 +106,10 @@ The Perl runner extracts HRX entries into the selected checkout while it runs;
 use an isolated snapshot if other processes or users might access that tree.
 `CSS::Sass::parse_hrx` uses LibSass's public HRX parser and returns a hash of
 file paths to byte strings. It throws on invalid archives; directories and HRX
-comments are omitted. `CSS::Sass::serialize_hrx` accepts a hash reference of
-file paths to byte strings; use `undef` for a directory. It returns archive
-bytes and throws on invalid entries.
+comments are omitted. Duplicate paths warn through Perl's warning mechanism and
+the last entry wins. File/ancestor conflicts remain invalid.
+`CSS::Sass::serialize_hrx` accepts a hash reference of file paths to byte strings;
+use `undef` for a directory. It returns archive bytes and throws on invalid entries.
 
 Documentation
 -------------
