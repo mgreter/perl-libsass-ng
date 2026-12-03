@@ -901,7 +901,7 @@ parse_hrx(input)
     HV* entries;
   CODE:
     data = SvPVbyte(input, input_length);
-    status = sass_hrx_parse(data, (size_t)input_length, &archive, &offset);
+    status = sass_hrx_parse_copy(data, (size_t)input_length, &archive, &offset);
     if (status != SASS_HRX_OK)
       croak("HRX parse error at byte %lu: %s", (unsigned long)offset,
             sass_hrx_get_status_message(status));
@@ -934,7 +934,7 @@ serialize_hrx(entries)
     char* result = NULL;
     size_t result_length = 0;
   CODE:
-    status = sass_hrx_parse(NULL, 0, &archive, NULL);
+    status = sass_hrx_parse_copy(NULL, 0, &archive, NULL);
     if (status != SASS_HRX_OK) croak("HRX: %s", sass_hrx_get_status_message(status));
     ENTER;
     SAVEDESTRUCTOR_X(free_hrx, archive);
@@ -945,7 +945,7 @@ serialize_hrx(entries)
       SV* value = HeVAL(item);
       const char* content = SvOK(value) ? SvPVbyte(value, content_length) : NULL;
       if (memchr(path, '\0', path_length)) croak("HRX path contains NUL");
-      status = sass_hrx_add(archive, path, !SvOK(value), content, (size_t)content_length);
+      status = sass_hrx_add_copy(archive, path, !SvOK(value), content, (size_t)content_length);
       if (status != SASS_HRX_OK) croak("HRX: %s", sass_hrx_get_status_message(status));
     }
     status = sass_hrx_serialize(archive, &result, &result_length);
