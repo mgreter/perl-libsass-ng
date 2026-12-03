@@ -836,6 +836,18 @@ SV* err;
 
 }
 
+static void free_hrx(pTHX_ void* archive)
+{
+    PERL_UNUSED_CONTEXT;
+    sass_hrx_delete((struct SassHrx*)archive);
+}
+
+static void free_hrx_buffer(pTHX_ void* buffer)
+{
+    PERL_UNUSED_CONTEXT;
+    sass_free_memory(buffer);
+}
+
 MODULE = CSS::Sass		PACKAGE = CSS::Sass
 
 BOOT:
@@ -876,6 +888,70 @@ BOOT:
     Constant(MOD);
 }
 
+SV*
+parse_hrx(input)
+    SV* input
+  PREINIT:
+    STRLEN input_length;
+    const char* data;
+    struct SassHrx* archive = NULL;
+    enum SassHrxStatus status;
+    size_t offset;
+    size_t i;
+    HV* entries;
+  CODE:
+    data = SvPVbyte(input, input_length);
+    status = sass_hrx_parse(data, (size_t)input_length, &archive, &offset);
+    if (status != SASS_HRX_OK)
+      croak("HRX parse error at byte %lu: %s", (unsigned long)offset,
+            sass_hrx_status_message(status));
+    ENTER;
+    SAVEDESTRUCTOR_X(free_hrx, archive);
+    entries = newHV();
+    RETVAL = newRV_noinc((SV*)entries);
+    SAVEFREESV(RETVAL);
+    for (i = 0; i < sass_hrx_count(archive); ++i) {
+      size_t length;
+      const char* path = sass_hrx_path(archive, i);
+      const char* content = sass_hrx_content(archive, i, &length);
+      if (content) hv_store(entries, path, (I32)strlen(path), newSVpvn(content, length), 0);
+    }
+    SvREFCNT_inc(RETVAL);
+    LEAVE;
+  OUTPUT:
+    RETVAL
+
+SV*
+serialize_hrx(entries)
+    HV* entries
+  PREINIT:
+    struct SassHrx* archive = NULL;
+    enum SassHrxStatus status;
+    HE* item;
+    char* result = NULL;
+    size_t result_length = 0;
+  CODE:
+    status = sass_hrx_parse(NULL, 0, &archive, NULL);
+    if (status != SASS_HRX_OK) croak("HRX: %s", sass_hrx_status_message(status));
+    ENTER;
+    SAVEDESTRUCTOR_X(free_hrx, archive);
+    hv_iterinit(entries);
+    while ((item = hv_iternext(entries)) != NULL) {
+      STRLEN path_length, content_length = 0;
+      const char* path = HePV(item, path_length);
+      SV* value = HeVAL(item);
+      const char* content = SvOK(value) ? SvPVbyte(value, content_length) : NULL;
+      if (memchr(path, '\0', path_length)) croak("HRX path contains NUL");
+      status = sass_hrx_add(archive, path, !SvOK(value), content, (size_t)content_length);
+      if (status != SASS_HRX_OK) croak("HRX: %s", sass_hrx_status_message(status));
+    }
+    status = sass_hrx_serialize(archive, &result, &result_length);
+    if (status != SASS_HRX_OK) croak("HRX: %s", sass_hrx_status_message(status));
+    SAVEDESTRUCTOR_X(free_hrx_buffer, result);
+    RETVAL = newSVpvn(result, result_length);
+    LEAVE;
+  OUTPUT:
+    RETVAL
 
 HV*
 compile_sass(input_string, options)

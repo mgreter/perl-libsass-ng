@@ -90,6 +90,26 @@ CSS::Sass Makefile.PL end-user options:
   e.g. --native-watcher becomes PSASS_NATIVE_WATCHER
 ```
 
+Spec checkout
+-------------
+
+The Perl spec test defaults to the LibSass-owned `libsass/sass-spec` submodule.
+Initialize a new checkout with `git submodule update --init --recursive`.
+The old `t/sass-spec` directory was retained as a non-authoritative backup when
+Windows prevented moving it; its local additions were copied to the new location.
+Set `SASS_SPEC_PATH` to a separate spec snapshot when needed, for example on Windows:
+
+    set SASS_SPEC_PATH=D:\spec-snapshot
+    perl -Mblib t\99_sass_specs.t
+
+The Perl runner extracts HRX entries into the selected checkout while it runs;
+use an isolated snapshot if other processes or users might access that tree.
+`CSS::Sass::parse_hrx` uses LibSass's public HRX parser and returns a hash of
+file paths to byte strings. It throws on invalid archives; directories and HRX
+comments are omitted. `CSS::Sass::serialize_hrx` accepts a hash reference of
+file paths to byte strings; use `undef` for a directory. It returns archive
+bytes and throws on invalid entries.
+
 Documentation
 -------------
 

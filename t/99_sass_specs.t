@@ -6,39 +6,23 @@ use warnings;
 use File::Basename;
 use File::Spec::Functions;
 use File::Path qw(make_path);
+use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use YAML::XS;
 
 our $spath;
 
-BEGIN { $spath = "t/sass-spec"; }
+BEGIN { $spath = $ENV{SASS_SPEC_PATH} || "libsass/sass-spec"; }
 
 ################################################################################
 package Archive::HRX;
 ################################################################################
 
 sub new {
-	my $path = $_[1];
-	my $hrx = bless {}, $_[0];
+	my ($class, $path) = @_;
 	my $data = main::read_file($path);
-	if ($data =~ m/^[^<]*?(<=+>)/) {
-		my $boundary = $1;
-		while ($data =~ s/^\s*$boundary[ \f\t]*//s) {
-			if ($data =~ s/^([^\r\n]+)\r?\n(.*?)(?=$boundary|\z)//s) {
-				my $fname = main::catfile($1);
-				if (exists $hrx->{$fname}) {
-					warn "Overwriting ", $path, " => ", $fname, "\n";
-				}
-				$hrx->{$fname} = $2;
-			}
-			elsif ($data =~ s/^\r?\n(.*?)(?=$boundary|\z)//s) {}
-			else { die "No HRX file block found\n"; }
-		}
-		# Error if data has not been parsed completely (be strict)
-		die "HRX file not completely parsed '$data'\n" if ($data ne "");
-	} else {
-		die "HRX must start with boundary '$data'\n";
-	}
-	return $hrx;
+	my $hrx = eval { CSS::Sass::parse_hrx($data) };
+	die "Error parsing $path: $@" if $@;
+	return bless $hrx, $class;
 }
 
 ################################################################################
@@ -88,11 +72,11 @@ use Carp qw(croak);
 use File::Basename;
 use File::Spec::Functions;
 
-my $cwd = getcwd;
-my $cwd_win = $cwd;
-my $cwd_nix = $cwd;
-$cwd_win =~ s/[\/\\]/\\/g;
-$cwd_nix =~ s/[\/\\]/\//g;
+my $spec_path = abs_path($main::spath) || $main::spath;
+my $spec_win = $spec_path;
+my $spec_nix = $spec_path;
+$spec_win =~ s/[\/\\]/\\/g;
+$spec_nix =~ s/[\/\\]/\//g;
 
 # everything is normalized
 sub normalize_output {
@@ -103,8 +87,8 @@ sub normalize_output {
 		$data =~ s/[^\n]+(\d+) DEBUG: /$1: DEBUG: /g;
 		$data =~ s/\/libsass-todo-issues\//\/libsass-issues\//g;
 		$data =~ s/\/libsass-closed-issues\//\/libsass-issues\//g;
-		$data =~ s/\Q$cwd_win\E[\/\\]t[\/\\]sass-spec[\/\\]/\/sass\//g;
-		$data =~ s/\Q$cwd_nix\E[\/\\]t[\/\\]sass-spec[\/\\]/\/sass\//g;
+		$data =~ s/\Q$spec_win\E[\/\\]/\/sass\//g;
+		$data =~ s/\Q$spec_nix\E[\/\\]/\/sass\//g;
 	};
 	return $data;
 }
@@ -309,6 +293,7 @@ sub write_file($$)
 }
 
 my %hrxfiles;
+my @hrxdirs;
 
 # ********************************************************************
 sub unpack_hrx()
@@ -336,14 +321,30 @@ sub unpack_hrx()
 			elsif (-f $path && $path =~ m/\.hrx$/) {
 				my $hrx = new Archive::HRX($path);
 				foreach my $file (keys %{$hrx}) {
-					next if $file eq ".";
-					my $path = substr($path, 0, -4);
-					my $fname = catfile($path, $file);
+					my $archive_root = substr($path, 0, -4);
+					my @parts = split m{/}, $file;
+					my $parent = $archive_root;
+					for my $part (@parts) {
+						if ($^O eq 'MSWin32' && ($part =~ /[. ]\z/ ||
+							$part =~ /\A(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|\z)/i ||
+							$part =~ /[<>"|?*]/)) {
+							die "Unsafe Windows HRX path $file\n";
+						}
+						die "Symlink in HRX extraction path $parent\n" if -l $parent;
+						$parent = catfile($parent, $part);
+					}
+					my $fname = catfile($archive_root, @parts);
 					my $root = dirname($fname);
-					# warn "extracting $fname\n";
-					$hrxfiles{$fname} = [$path, $hrx];
-					make_path($root) unless -d $root;
-					write_file($fname, $hrx->{$file}) unless -f $fname;
+					next if -e $fname || -l $fname;
+					if (!-d $root) {
+						push @hrxdirs, make_path($root);
+					}
+					sysopen(my $fh, $fname, O_WRONLY | O_CREAT | O_EXCL)
+						or die "Error creating $fname: $!\n";
+					$hrxfiles{$fname} = 1;
+					binmode $fh;
+					print {$fh} $hrx->{$file} or die "Error writing $fname: $!\n";
+					close $fh or die "Error closing $fname: $!\n";
 				}
 			}
 		}
@@ -360,27 +361,11 @@ sub unpack_hrx()
 sub revert_hrx()
 {
 	return if $unpackOnce && -f "$spath/.unpacked";
-	unlink "$spath/.unpacked" if -f "$spath/.unpacked";
-	# use index to remove everything we created
-	# first remove all files we created in one go
 	foreach my $fname (keys %hrxfiles) {
-		next unless -f $fname;
-		next unless unlink $fname;
-		# warn "removed $fname\n";
+		unlink $fname if -f $fname && !-l $fname;
 	}
-	# then try to cleanup all empty directories
-	foreach my $fname (keys %hrxfiles) {
-		my ($hrxpath, $hrx) = @{$hrxfiles{$fname}};
-		my $root = dirname($hrxpath);
-		my $path = dirname($fname);
-		while (-d $path) {
-			last if $path eq ".";
-			last if $path eq "..";
-			last if $path eq $root;
-			last unless rmdir($path);
-			# warn "removed $path\n";
-			$path = dirname($path);
-		}
+	for my $dir (reverse @hrxdirs) {
+		rmdir $dir if -d $dir && !-l $dir;
 	}
 }
 
