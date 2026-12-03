@@ -94,6 +94,8 @@ static const char* content_status_message(enum SassContentStatus status)
     return status == SASS_CONTENT_EMBEDDED_NUL ? "Content contains embedded NUL" :
       status == SASS_CONTENT_OUT_OF_MEMORY ? "Out of memory copying content" : "Invalid content or internal error";
 }
+// Perl owns SV storage; copy its exact byte length and return a Sass error on
+// failure instead of croaking across a LibSass callback stack.
 static struct SassValue* make_perl_string(SV* sv, bool quoted)
 {
     STRLEN len; const char* text = SvPV(sv, len); struct SassValue* out = NULL;
@@ -406,6 +408,7 @@ SV* sass_value_to_sv(struct SassValue* val)
     return sv;
 }
 
+// Import callbacks must report content failures as imports, not longjmp through C++.
 static struct SassImportList* import_content_failure(enum SassContentStatus status)
 {
     struct SassImportList* list = sass_make_import_list();
