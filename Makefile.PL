@@ -207,8 +207,7 @@ if ($install_plugins) {
 	push @submodules, "plugins/digest";
 }
 
-# make some options depending on others
-# no-library (static) is not yet handled
+# Plugins and their host must use the same LibSass instance.
 $install_library = 1 if $install_sassc;
 $install_library = 1 if $install_plugins;
 
@@ -597,6 +596,23 @@ my %WriteMakefile = (
 	EXE_FILES          => [ 'bin/psass' ],
 );
 
+if ($install_library) {
+	# A statically embedded XS copy has a different hash seed from the DLL
+	# used by plugins. Never let both copies operate on the same compiler.
+	$WriteMakefile{OBJECT} = '$(O_FILES)';
+	my $dynamic = $WriteMakefile{dynamic_lib} ||= {};
+	$dynamic->{OTHERLDFLAGS} = join ' ',
+		($dynamic->{OTHERLDFLAGS} || ''), '-L$(INST_ARCHAUTODIR) -lsass';
+	$dynamic->{INST_DYNAMIC_DEP} = join ' ',
+		($dynamic->{INST_DYNAMIC_DEP} || ''), '$(LIBSASS_LIB)';
+	# The installed library lives beside XS, not at a build-time path.
+	if ($^O eq 'darwin') {
+		$dynamic->{OTHERLDFLAGS} .= ' -Wl,-rpath,@loader_path';
+	} elsif ($^O ne 'MSWin32') {
+		$dynamic->{OTHERLDFLAGS} .= ' -Wl,-rpath,\\$$ORIGIN';
+	}
+}
+
 # remove unknown key (as seen in Dist::Zilla)
 unless ( eval { ExtUtils::MakeMaker->VERSION(6.63_03) } ) {
 	delete $WriteMakefile{TEST_REQUIRES};
@@ -644,9 +660,10 @@ sub compile_lib {
 		push @args, '-Wl,--major-image-version,0.0.9';
 		push @args, '-Wl,--minor-image-version,0.0.9';
 	}
-	# add explicit path to libsass lib
-	# needed to resolve lib from plugins
-	unless ($^O eq 'MSWin32' && $Config{cc} =~ /^cl/) {
+	# Resolve the shared library relative to an installed plugin.
+	if ($^O eq 'darwin') {
+		push @args, '-Wl,-rpath,@loader_path/../..';
+	} elsif ($^O ne 'MSWin32') {
 		push @args, '-Wl,-rpath,\\$$ORIGIN/../..';
 	}
 	# -static-libgcc -static-libstdc++
@@ -689,10 +706,11 @@ sub libsass_lib
 	my @ret = 'LIBSASS_OBJ = ' . join(" ", @SOURCES);
 	# location of the created object
 	push @ret, 'LIBSASS_LIB = $(INST_ARCHAUTODIR)/libsass.$(SO)';
-	# create the target for the makefile
-	push @ret, '$(LIBSASS_LIB): $(LIBSASS_OBJ)';
+	# XS now depends on this library, so create its directory first too.
+	push @ret, '$(LIBSASS_LIB): $(LIBSASS_OBJ) $(INST_ARCHAUTODIR)$(DFSEP).exists';
 	# create the libsass shared library by linking against all objects
-	push @ret, "\t" . compile_lib($_[0], '$(LIBSASS_LIB)') . ' $(LIBSASS_OBJ)';
+	push @ret, "\t" . compile_lib($_[0], '$(LIBSASS_LIB)') . ' $(LIBSASS_OBJ)'
+		. ($^O eq 'darwin' ? ' -Wl,-install_name,@rpath/libsass.$(SO)' : '');
 	# add target to virtual "pure_all"
 	push @cleanups, '$(LIBSASS_OBJ)';
 	push @cleanups, '$(LIBSASS_LIB)';
@@ -822,7 +840,7 @@ sub runOnce
 		# call parent class first
 		$mm->SUPER::postamble,
 	);
-	if ($install_plugins || $install_sassc) {
+	if ($install_library) {
 		push @commands, '', libsass_lib($mm);
 	}
 	if ($install_sassc) {

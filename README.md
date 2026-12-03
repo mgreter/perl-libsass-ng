@@ -90,6 +90,19 @@ CSS::Sass Makefile.PL end-user options:
   e.g. --native-watcher becomes PSASS_NATIVE_WATCHER
 ```
 
+With plugins enabled (the default), Perl XS and the plugins link to the same
+shared LibSass library. Keep `libsass.dll` (Windows) or `libsass.so` (Linux)
+beside the installed XS library under `auto/CSS/Sass`; `make install` includes
+it automatically. Linux uses a loader-relative `$ORIGIN` runtime path, so the
+installation does not depend on the build directory or `LD_LIBRARY_PATH`.
+This shared instance is important: separate copies have independent hash seeds
+and must not operate on the same compiler. No `SASS_HASH_SEED` workaround is
+needed; explicitly setting it still selects a reproducible seed.
+
+`--no-plugins --no-sassc --no-library` preserves a self-contained, statically
+embedded XS build. Use `--library` when loading separately built plugins, and
+link those plugins against that same shared library.
+
 Spec checkout
 -------------
 
