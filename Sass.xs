@@ -81,13 +81,43 @@ char* safe_svpv(SV* sv, char* _default)
     return _default;
 }
 
+static void check_content_status(enum SassContentStatus status)
+{
+    if (status == SASS_CONTENT_OK) return;
+    if (status == SASS_CONTENT_EMBEDDED_NUL) croak("Content contains embedded NUL");
+    if (status == SASS_CONTENT_OUT_OF_MEMORY) croak("Out of memory copying content");
+    croak("Invalid content or internal error (%d)", (int)status);
+}
+static struct SassValue* make_error_literal(const char* text);
+static const char* content_status_message(enum SassContentStatus status)
+{
+    return status == SASS_CONTENT_EMBEDDED_NUL ? "Content contains embedded NUL" :
+      status == SASS_CONTENT_OUT_OF_MEMORY ? "Out of memory copying content" : "Invalid content or internal error";
+}
+static struct SassValue* make_perl_string(SV* sv, bool quoted)
+{
+    STRLEN len; const char* text = SvPV(sv, len); struct SassValue* out = NULL;
+    enum SassContentStatus status = sass_make_string_copy(text, (size_t)len, quoted, &out);
+    return status == SASS_CONTENT_OK ? out : make_error_literal(content_status_message(status));
+}
+static struct SassValue* make_perl_error(SV* sv)
+{
+    STRLEN len; const char* text = SvPV(sv, len); struct SassValue* out = NULL;
+    enum SassContentStatus status = sass_make_error_copy(text, (size_t)len, &out);
+    return status == SASS_CONTENT_OK ? out : make_error_literal(content_status_message(status));
+}
+static struct SassValue* make_error_literal(const char* text)
+{
+    struct SassValue* out = NULL;
+    (void)sass_make_error_copy(text, strlen(text), &out); return out;
+}
 struct SassValue* sass_make_error_f(char* format,...)
 {
     va_list ap;
     va_start(ap, format);
     SV* res = vnewSVpvf(format, &ap);
     va_end(ap);
-    struct SassValue* error = sass_make_error(SvPV_nolen(res));
+    struct SassValue* error = make_perl_error(res);
     // the message was copied by libsass
     SvREFCNT_dec(res);
     return error;
@@ -121,14 +151,13 @@ struct SassValue* sv_to_sass_value(SV* sv)
         }
         // perl string
         else if (SvPOK(sv)) { // i.e. "foobar"
-            char* str = SvPV_nolen(sv);
             // coerce all other scalars into a string
             // IMO there should only be strings left!?
             if (sv_derived_from(org, "CSS::Sass::Value::String::Quoted"))
-            { return sass_make_string(str, true); }
+            { return make_perl_string(sv, true); }
             else if (sv_derived_from(org, "CSS::Sass::Value::String::Constant"))
-            { return sass_make_string(str, false); }
-            return sass_make_string(str, true);
+            { return make_perl_string(sv, false); }
+            return make_perl_string(sv, true);
         }
 
         // perl reference
@@ -151,9 +180,9 @@ struct SassValue* sv_to_sass_value(SV* sv)
                         if (av_len((AV*)sv) >= 0) {
                             SV** value_svp = av_fetch((AV*)sv, 0, false);
                             has_msg = value_svp && *value_svp && SvOK(*value_svp);
-                            return sass_make_error(has_msg ? SvPV_nolen(*value_svp) : "error");
+                            return has_msg ? make_perl_error(*value_svp) : make_error_literal("error");
                         } else {
-                            return sass_make_error("error");
+                            return make_error_literal("error");
                         }
                     }
                 // if we have a scalar
@@ -208,7 +237,9 @@ struct SassValue* sv_to_sass_value(SV* sv)
         for (SSize_t i = 0; i <= av_len(av); i++) {
             SV** value_svp = av_fetch(av, i, false);
             SV* value_sv = value_svp ? *value_svp : &PL_sv_undef;
-            sass_list_push(list, sv_to_sass_value(value_sv));
+            struct SassValue* child = sv_to_sass_value(value_sv);
+            if (!child || sass_value_is_error(child)) { sass_delete_value(list); return child; }
+            sass_list_push(list, child); sass_delete_value(child);
         }
         return list;
     }
@@ -223,11 +254,18 @@ struct SassValue* sv_to_sass_value(SV* sv)
             void* key_ptr = HeKEY(key);
             // using the HePV makros gave me strange gcc warnings here:
             // dereferencing type-punned pointer will break strict-aliasing rules
-            struct SassValue* key_val = (HeKLEN(key) < 0)
-              ? sv_to_sass_value((SV*) key_ptr)
-              : sass_make_string((char*) key_ptr, false);
-            sass_map_set(map, key_val,
-                sv_to_sass_value(HeVAL(key)));
+            struct SassValue* key_val;
+            if (HeKLEN(key) < 0) key_val = sv_to_sass_value((SV*)key_ptr);
+            else {
+              key_val = NULL;
+              enum SassContentStatus status = sass_make_string_copy((char*)key_ptr, (size_t)HeKLEN(key), false, &key_val);
+              if (status != SASS_CONTENT_OK) { sass_delete_value(map); return make_error_literal(content_status_message(status)); }
+            }
+            if (!key_val || sass_value_is_error(key_val)) { sass_delete_value(map); return key_val; }
+            struct SassValue* item = sv_to_sass_value(HeVAL(key));
+            if (!item || sass_value_is_error(item)) { sass_delete_value(key_val); sass_delete_value(map); return item; }
+            sass_map_set(map, key_val, item);
+            sass_delete_value(key_val); sass_delete_value(item);
             i++;
         }
         return map;
@@ -238,7 +276,7 @@ struct SassValue* sv_to_sass_value(SV* sv)
 
     // stringify anything else
     // can be usefull for soft-refs
-    return sass_make_string(SvPV_nolen(sv), false);
+    return make_perl_string(sv, false);
 
 }
 
@@ -368,6 +406,19 @@ SV* sass_value_to_sv(struct SassValue* val)
     return sv;
 }
 
+static struct SassImportList* import_content_failure(enum SassContentStatus status)
+{
+    struct SassImportList* list = sass_make_import_list();
+    struct SassImport* import = sass_make_file_import("");
+    const char* message = content_status_message(status);
+    if (!list || !import || sass_import_set_error_message_copy(import, message, strlen(message)) != SASS_CONTENT_OK) {
+      if (import) sass_delete_import(import);
+      if (list) sass_delete_import_list(list);
+      return NULL;
+    }
+    sass_import_list_push(list, import); return list;
+}
+
 struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* cb, struct SassCompiler* comp)
 {
 
@@ -414,11 +465,16 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
     struct SassImportList* incs = 0;
 
     if (SvTRUE(ERRSV)) {
-        char* message = SvPV_nolen(ERRSV);
+        STRLEN message_len; const char* message = SvPV(ERRSV, message_len);
         incs = sass_make_import_list();
-        struct SassImport* import = sass_make_import(
-            0, 0, 0, 0, SASS_IMPORT_AUTO);
-        sass_import_set_error_message(import, message);
+        struct SassImport* import = NULL;
+        enum SassContentStatus status = sass_make_import_copy(NULL, NULL, NULL, 0, NULL, 0, SASS_IMPORT_AUTO, &import);
+        if (status == SASS_CONTENT_OK) status = sass_import_set_error_message_copy(import, message, (size_t)message_len);
+        if (status != SASS_CONTENT_OK) {
+          if (import) sass_delete_import(import);
+          sass_delete_import_list(incs);
+          incs = import_content_failure(status); goto importer_done;
+        }
         sass_import_list_push(incs, import);
     }
 
@@ -430,8 +486,9 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
         // try to load the filename
         incs = sass_make_import_list();
         char* path = SvPV_nolen(perl_value);
-        struct SassImport* import = sass_make_import(
-            path, path, 0, 0, SASS_IMPORT_AUTO);
+        struct SassImport* import = NULL;
+        enum SassContentStatus status = sass_make_import_copy(path, path, NULL, 0, NULL, 0, SASS_IMPORT_AUTO, &import);
+        if (status != SASS_CONTENT_OK) { sass_delete_import_list(incs); incs = import_content_failure(status); goto importer_done; }
         sass_import_list_push(incs, import);
     }
     // the expected type is an array
@@ -448,6 +505,7 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
             char* source = 0;
             char* mapjson = 0;
             char* error_msg = 0;
+            STRLEN source_len = 0, map_len = 0, error_len = 0;
             // size_t error_line = -1;
             // size_t error_column = -1;
 
@@ -480,9 +538,9 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
                 // SV** error_line_sv = len < 4 ? 0 : av_fetch(import_av, 4, false);
                 // SV** error_column_sv = len < 5 ? 0 : av_fetch(import_av, 5, false);
                 if (path_sv && SvOK(*path_sv)) path = SvPV_nolen(*path_sv);
-                if (source_sv && SvOK(*source_sv)) source = SvPV_nolen(*source_sv);
-                if (mapjson_sv && SvOK(*mapjson_sv)) mapjson = SvPV_nolen(*mapjson_sv);
-                if (error_msg_sv && SvOK(*error_msg_sv)) error_msg = SvPV_nolen(*error_msg_sv);
+                if (source_sv && SvOK(*source_sv)) source = SvPV(*source_sv, source_len);
+                if (mapjson_sv && SvOK(*mapjson_sv)) mapjson = SvPV(*mapjson_sv, map_len);
+                if (error_msg_sv && SvOK(*error_msg_sv)) error_msg = SvPV(*error_msg_sv, error_len);
                 // if (error_line_sv && SvOK(*error_line_sv)) error_line = SvNV(*error_line_sv);
                 // if (error_column_sv && SvOK(*error_column_sv)) error_column = SvNV(*error_column_sv);
             }
@@ -495,14 +553,14 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
 
             // check valid import statement
             if (!path && !source) continue;
-            // push new import on to the importer list
-            // need to make copy of blobs handled by perl
-            char* cp_source = source ? strdup(source) : 0;
-            char* cp_mapjson = mapjson ? strdup(mapjson) : 0;
-            struct SassImport* import = sass_make_import(
-                path, path, cp_source, cp_mapjson, SASS_IMPORT_AUTO);
-            if (import && error_msg && strlen(error_msg) > 0) {
-              sass_import_set_error_message(import, error_msg);
+            // SV storage stays with Perl; the import owns independent copies.
+            struct SassImport* import = NULL;
+            enum SassContentStatus status = sass_make_import_copy(path, path, source, (size_t)source_len,
+                mapjson, (size_t)map_len, SASS_IMPORT_AUTO, &import);
+            if (status != SASS_CONTENT_OK) { sass_delete_import_list(incs); incs = import_content_failure(status); goto importer_done; }
+            if (error_msg && error_len) {
+              enum SassContentStatus status = sass_import_set_error_message_copy(import, error_msg, (size_t)error_len);
+              if (status != SASS_CONTENT_OK) { sass_delete_import(import); sass_delete_import_list(incs); incs = import_content_failure(status); goto importer_done; }
             }
             sass_import_list_push(incs, import);
             ++len;
@@ -517,6 +575,7 @@ struct SassImportList* sass_importer(const char* cur_path, struct SassImporter* 
         vwarn("Importer returned invalid data type", 0);
     }
 
+importer_done:
     PUTBACK;
     FREETMPS;
     LEAVE;
@@ -958,7 +1017,7 @@ serialize_hrx(entries)
 
 HV*
 compile_sass(input_string, options)
-             char* input_string
+             SV* input_string
              HV* options
     CODE:
         RETVAL = newHV();
@@ -967,7 +1026,10 @@ compile_sass(input_string, options)
 
         struct SassCompiler* compiler = sass_make_compiler();
         init_sass_options(compiler, options); // may throw/croak
-        struct SassImport* entry = sass_make_content_import(input_string, 0);
+        STRLEN input_length; const char* input = SvPV(input_string, input_length);
+        struct SassImport* entry = NULL;
+        enum SassContentStatus status = sass_make_content_import_copy(input, (size_t)input_length, NULL, &entry);
+        if (status != SASS_CONTENT_OK) { sass_delete_compiler(compiler); check_content_status(status); }
 
         sass_import_set_syntax(entry, SASS_IMPORT_SCSS);
         sass_compiler_set_entry_point(compiler, entry);
@@ -1040,7 +1102,7 @@ sass_operation(op, a, b)
           case SUB: rv = sass_value_op(SUB, lhs, rhs); break;
           case DIV: rv = sass_value_op(DIV, lhs, rhs); break;
           case MOD: rv = sass_value_op(MOD, lhs, rhs); break;
-          default: rv = sass_make_error("invalid op"); break;
+          default: rv = make_error_literal("invalid op"); break;
         }
 
         if (rv) RETVAL = sass_value_to_sv(rv);
