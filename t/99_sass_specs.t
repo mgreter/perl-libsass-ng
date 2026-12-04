@@ -119,25 +119,25 @@ sub read_spec_file {
 	return "";
 }
 
+sub error_diagnostics {
+	my ($spec) = @_;
+	my $diagnostics = normalize_result(read_spec_file($spec, "error-libsass", "error"));
+	return ("", "") if $diagnostics eq "";
+	if ($diagnostics =~ /\A(.*?)(^Error:.*)\z/ms) {
+		return (normalize_output($1), $2);
+	}
+	croak "Expected error fixture has no column-zero Error: line: " . $spec->file;
+}
+
 sub stderr {
 	my ($spec) = @_;
-	my $stderr = read_spec_file($spec, "error-libsass", "error");
-	$stderr =~ s/[^\n]+(\d+) DEBUG: [^\n]*//g;
-	$stderr = normalize_output($stderr);
-	$stderr =~ s/^(?:DEPRECATION )?WARNING(?:(?!Error)[^\n]+\n)*\n*//gm;
-	utf8::decode($stderr);
-	return $stderr;
+	return ($spec->error_diagnostics)[1];
 }
 
 sub stdmsg {
 	my ($spec) = @_;
-	my $warning = read_spec_file($spec, "warning-libsass", "warning");
-	$warning = normalize_output($warning);
-	if ($spec->{test}->{wtodo}) {
-		$warning =~ s/^(?:DEPRECATION )?WARNING(?:[^\n]+\n)*\n*//gm;
-	}
-	utf8::decode($warning);
-	return $warning;
+	return ($spec->error_diagnostics)[0] if $spec->expects_error;
+	return normalize_result(read_spec_file($spec, "warning-libsass", "warning"));
 }
 
 sub expects_error {
@@ -177,11 +177,7 @@ sub success { $_[0]->execute; return !$_[0]->{status}; }
 sub msg {
 	my ($spec) = @_;
 	$spec->execute;
-	my $message = normalize_result($spec->{msg});
-	$message =~ s/^(?:DEPRECATION )?WARNING(?:[^\n]+\n)*\n*//gm
-		if $spec->{test}->{wtodo};
-	$message =~ s/^Error(?:[^\n]+\n)*\n*//gm;
-	return $message;
+	return normalize_result($spec->{msg});
 }
 
 sub execute
@@ -493,10 +489,6 @@ foreach my $spec (@specs)
 
 	if ($spec->query('wtodo')) {
 		ok('Warning marked as todo for libsass');
-	} elsif (!$spec->success) {
-		# Error specs assert their complete stderr as the error result, which
-		# already includes any warnings emitted before the error.
-		ok('Skip warning check for error spec');
 	} else {
 		eq_or_diff ($spec->msg, $spec->stdmsg, "Warnings: " . $spec->file);
 	}
