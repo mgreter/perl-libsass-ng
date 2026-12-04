@@ -70,6 +70,11 @@ write_file(catfile($dir, 'options.yml'), ":warning_todo: [libsass]\n");
 
 ($dir, $warnings, $error) = fixture('empty_error_success', '');
 write_file(catfile($dir, 'error'), '');
+write_file(catfile($dir, 'options.yml'), ":warning_todo: [libsass]\n");
+
+($dir, $warnings, $error) = fixture('unexpected_success', '@error "failure";');
+write_file(catfile($dir, 'error'), $error);
+write_file(catfile($dir, 'input.scss'), '');
 
 ($dir, $warnings, $error) = fixture('empty_error_failure', '@error "failure";');
 write_file(catfile($dir, 'error'), '');
@@ -113,7 +118,7 @@ my @failed;
 while (my $result = $tap->next) {
 	push @failed, $result->description if $result->is_test && !$result->is_ok;
 }
-is($tap->tests_run, 39, 'three assertions run for each of thirteen fixtures');
+is($tap->tests_run, 56, 'four assertions run for each of fourteen fixtures');
 is_deeply([sort @failed], [sort map {
 	my ($kind, $name) = @$_;
 	'- ' . $kind . ': ' . catfile($spec_root, $name, 'input.scss')
@@ -122,9 +127,13 @@ is_deeply([sort @failed], [sort map {
 	['Warnings', 'unexpected_warning'],
 	['Warnings', 'changed_warning'],
 	['Errors', 'todo_wrong_error'],
+	['Status', 'empty_error_success'],
+	['Status', 'unexpected_success'],
+	['Errors', 'unexpected_success'],
 	['Errors', 'empty_error_failure'],
+	['Status', 'unexpected_failure'],
 	['Errors', 'unexpected_failure'],
-)], 'only intended warning and error mismatches fail') or diag($diagnostics, $output);
+)], 'only intended warning, error, and status mismatches fail') or diag($diagnostics, $output);
 
 ($dir, $warnings, $error) = fixture('malformed', '@error "failure";');
 write_file(catfile($dir, 'error'), "WARNING: no error header\n");

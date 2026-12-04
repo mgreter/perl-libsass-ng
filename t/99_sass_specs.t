@@ -471,7 +471,7 @@ END {
 # 	$_->query('start') <= 3.4
 # } @tests);
 
-use Test::More tests => 3 * scalar @specs;
+use Test::More tests => 4 * scalar @specs;
 use Test::Differences;
 
 warn "Found ", scalar(@specs), " spec tests (of ", scalar(@tests), ")\n";
@@ -480,8 +480,9 @@ warn "Found ", scalar(@specs), " spec tests (of ", scalar(@tests), ")\n";
 foreach my $spec (@specs)
 {
 	eq_or_diff ($spec->css, $spec->expect, "CSS: " . $spec->file);
+	is($spec->success ? 0 : 1, $spec->expects_error, "Status: " . $spec->file);
 
-	if (!$spec->success) {
+	if ($spec->expects_error || !$spec->success) {
 		eq_or_diff ($spec->err, $spec->stderr, "Errors: " . $spec->file);
 	} else {
 		ok('Skip error case since we had css result');

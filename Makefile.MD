@@ -74,13 +74,14 @@ PERL5LIB=blib/lib:blib/arch prove -j24 t/99_sass_specs.t
 PERL5LIB=blib/lib:blib/arch perl t/99_sass_specs.t '<spec-filter>'
 ```
 
-The Perl spec runner performs three assertions per active spec: CSS, formatted
-error, and warnings. Error fixtures contain
+The Perl spec runner performs four assertions per active spec: CSS, compilation
+status, formatted error, and warnings. The selected expectation file determines
+whether compilation must fail, even if that file is empty. Error fixtures contain
 complete stderr: the first column-zero `Error:` line separates preceding warnings
 from the formatted error. Both parts are compared after normalization; a nonempty
 error fixture without this header is rejected. An empty error fixture expects empty
 diagnostics, not arbitrary error text. `:warning_todo` skips only warning comparison,
-including warnings preceding an error; error checks remain active.
+including warnings preceding an error; status and error checks remain active.
 
 Run the isolated runner regression tests with `perl -Mblib t/04_spec_runner.t`.
 
